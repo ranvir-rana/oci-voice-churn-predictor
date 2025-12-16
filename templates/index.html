@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Predictive Churn Prevention - Telecom</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh; padding: 20px;
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .header {
+            background: white; padding: 30px; border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1); margin-bottom: 30px; text-align: center;
+        }
+        .header h1 { color: #667eea; font-size: 2.5em; margin-bottom: 10px; }
+        .header .logo { font-size: 3em; margin-bottom: 10px; }
+        .demo-badge {
+            display: inline-block; background: #ff9800; color: white;
+            padding: 5px 15px; border-radius: 15px; font-size: 0.4em;
+            font-weight: bold; margin-left: 10px; vertical-align: middle;
+        }
+        .upload-section {
+            background: white; padding: 40px; border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1); margin-bottom: 30px;
+        }
+        .upload-zone {
+            border: 3px dashed #667eea; border-radius: 10px; padding: 60px;
+            text-align: center; transition: all 0.3s; cursor: pointer; background: #f8f9ff;
+        }
+        .upload-zone:hover { background: #eef0ff; border-color: #764ba2; }
+        .upload-zone.dragover { background: #e0e4ff; border-color: #764ba2; transform: scale(1.02); }
+        .upload-icon { font-size: 4em; color: #667eea; margin-bottom: 20px; }
+        .upload-text { font-size: 1.3em; color: #333; margin-bottom: 10px; }
+        .upload-hint { color: #999; font-size: 0.9em; }
+        .file-input { display: none; }
+        .selected-file {
+            margin-top: 20px; padding: 15px; background: #e8f5e9;
+            border-radius: 8px; display: none;
+        }
+        .selected-file.show { display: block; }
+        .analyze-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; border: none; padding: 15px 50px; font-size: 1.1em;
+            border-radius: 30px; cursor: pointer; margin-top: 20px;
+            transition: transform 0.2s; display: none;
+        }
+        .analyze-btn.show { display: inline-block; }
+        .analyze-btn:hover { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4); }
+        .analyze-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .loading { display: none; text-align: center; padding: 40px; }
+        .loading.show { display: block; }
+        .spinner {
+            border: 4px solid #f3f3f3; border-top: 4px solid #667eea;
+            border-radius: 50%; width: 50px; height: 50px;
+            animation: spin 1s linear infinite; margin: 0 auto 20px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .results { display: none; }
+        .results.show {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 20px;
+        }
+        .result-card {
+            background: white; padding: 25px; border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+        }
+        .result-card h2 {
+            color: #333; margin-bottom: 20px; font-size: 1.5em;
+            border-bottom: 3px solid #667eea; padding-bottom: 10px;
+        }
+        .transcript-box {
+            background: #f8f9fa; padding: 20px; border-radius: 8px;
+            border-left: 4px solid #667eea; max-height: 300px;
+            overflow-y: auto; line-height: 1.6;
+        }
+        .sentiment-indicator {
+            display: inline-block; padding: 8px 20px;
+            border-radius: 20px; font-weight: bold; margin: 10px 0;
+        }
+        .sentiment-POSITIVE { background: #d4edda; color: #155724; }
+        .sentiment-NEGATIVE { background: #f8d7da; color: #721c24; }
+        .sentiment-NEUTRAL { background: #fff3cd; color: #856404; }
+        .sentiment-scores { display: flex; gap: 10px; margin-top: 15px; }
+        .score-bar { flex: 1; text-align: center; }
+        .score-label { font-size: 0.85em; color: #666; margin-bottom: 5px; }
+        .score-value {
+            height: 100px; background: #f0f0f0; border-radius: 8px;
+            position: relative; overflow: hidden;
+        }
+        .score-fill {
+            position: absolute; bottom: 0; width: 100%;
+            background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
+            transition: height 0.5s; display: flex; align-items: flex-end;
+            justify-content: center; padding-bottom: 10px;
+            color: white; font-weight: bold;
+        }
+        .churn-gauge {
+            position: relative; width: 200px; height: 200px;
+            margin: 20px auto;
+        }
+        .gauge-circle { transform: rotate(-90deg); }
+        .gauge-bg { fill: none; stroke: #f0f0f0; stroke-width: 20; }
+        .gauge-fill {
+            fill: none; stroke-width: 20; stroke-linecap: round;
+            transition: stroke-dasharray 1s;
+        }
+        .gauge-text {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); text-align: center;
+        }
+        .gauge-percentage { font-size: 2.5em; font-weight: bold; }
+        .gauge-label { font-size: 0.9em; color: #666; }
+        .risk-level {
+            display: inline-block; padding: 10px 25px;
+            border-radius: 25px; font-weight: bold;
+            font-size: 1.2em; margin: 15px 0;
+        }
+        .risk-HIGH { background: #dc3545; color: white; }
+        .risk-MEDIUM { background: #ffc107; color: #333; }
+        .risk-LOW { background: #28a745; color: white; }
+        .list-section { margin-top: 20px; }
+        .list-section h3 { color: #667eea; margin-bottom: 10px; font-size: 1.1em; }
+        .list-section ul { list-style: none; padding: 0; }
+        .list-section li {
+            padding: 10px; background: #f8f9fa; margin-bottom: 8px;
+            border-radius: 5px; border-left: 3px solid #667eea;
+        }
+        .recommendation-item { display: flex; align-items: start; gap: 10px; }
+        .recommendation-icon { color: #667eea; font-size: 1.3em; }
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px; margin-top: 20px;
+        }
+        .stat-box {
+            background: #f8f9ff; padding: 15px;
+            border-radius: 8px; text-align: center;
+        }
+        .stat-value { font-size: 1.8em; font-weight: bold; color: #667eea; }
+        .stat-label { font-size: 0.9em; color: #666; margin-top: 5px; }
+        .error-message {
+            background: #f8d7da; color: #721c24; padding: 15px;
+            border-radius: 8px; border-left: 4px solid #dc3545; display: none;
+        }
+        .error-message.show { display: block; }
+        .reset-btn {
+            background: #6c757d; color: white; border: none;
+            padding: 10px 30px; border-radius: 20px; cursor: pointer; margin-top: 20px;
+        }
+        .reset-btn:hover { background: #5a6268; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">🎯</div>
+            <h1>Predictive Churn Prevention System<span class="demo-badge" id="modeBadge" style="display:none;">DEMO</span></h1>
+        </div>
+        <div class="upload-section">
+            <div class="upload-zone" id="uploadZone">
+                <div class="upload-icon">🎙️</div>
+                <div class="upload-text">Click to upload or drag & drop audio file</div>
+                <div class="upload-hint">Supported formats: WAV, MP3, FLAC, OGG, M4A (Max 50MB)</div>
+            </div>
+            <input type="file" id="fileInput" class="file-input" accept=".wav,.mp3,.flac,.ogg,.m4a">
+            <div class="selected-file" id="selectedFile">
+                <strong>📁 Selected file:</strong> <span id="fileName"></span>
+            </div>
+            <center><button class="analyze-btn" id="analyzeBtn">🔍 Analyze Conversation</button></center>
+        </div>
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <h3>Analyzing conversation...</h3>
+            <p>Transcribing audio → Analyzing sentiment & churn risk</p>
+        </div>
+        <div class="error-message" id="errorMessage"></div>
+        <div class="results" id="results">
+            <div class="result-card">
+                <h2>📝 Conversation Transcript</h2>
+                <div class="stats-row">
+                    <div class="stat-box"><div class="stat-value" id="wordCount">-</div><div class="stat-label">Words</div></div>
+                    <div class="stat-box"><div class="stat-value" id="language">-</div><div class="stat-label">Language</div></div>
+                    <div class="stat-box"><div class="stat-value" id="confidence">-</div><div class="stat-label">Confidence</div></div>
+                </div>
+                <div class="transcript-box" id="transcriptText"></div>
+            </div>
+            <div class="result-card">
+                <h2>💭 Sentiment Analysis</h2>
+                <center><div class="sentiment-indicator" id="sentimentBadge">NEUTRAL</div></center>
+                <p style="text-align: center; color: #666; margin: 10px 0;" id="emotionalTone"></p>
+                <div class="sentiment-scores">
+                    <div class="score-bar"><div class="score-label">Positive</div><div class="score-value"><div class="score-fill" id="positiveScore">0%</div></div></div>
+                    <div class="score-bar"><div class="score-label">Neutral</div><div class="score-value"><div class="score-fill" id="neutralScore">0%</div></div></div>
+                    <div class="score-bar"><div class="score-label">Negative</div><div class="score-value"><div class="score-fill" id="negativeScore">0%</div></div></div>
+                </div>
+            </div>
+            <div class="result-card">
+                <h2>⚠️ Churn Risk Assessment</h2>
+                <div class="churn-gauge">
+                    <svg width="200" height="200" class="gauge-circle">
+                        <circle class="gauge-bg" cx="100" cy="100" r="80"></circle>
+                        <circle class="gauge-fill" id="gaugeFill" cx="100" cy="100" r="80"></circle>
+                    </svg>
+                    <div class="gauge-text">
+                        <div class="gauge-percentage" id="churnPercentage">0%</div>
+                        <div class="gauge-label">Churn Probability</div>
+                    </div>
+                </div>
+                <center><div class="risk-level" id="riskLevel">LOW RISK</div></center>
+                <center><p style="color:#666; margin-top: 10px;">Urgency: <strong id="urgencyLevel">-</strong></p></center>
+            </div>
+            <div class="result-card">
+                <h2>🔍 Risk Factors</h2>
+                <div class="list-section"><ul id="riskFactorsList"></ul></div>
+                <div class="list-section" id="concernsSection" style="display:none;">
+                    <h3>Key Customer Concerns:</h3>
+                    <ul id="concernsList"></ul>
+                </div>
+            </div>
+            <div class="result-card">
+                <h2>💡 Recommended Actions</h2>
+                <div class="list-section"><ul id="recommendationsList"></ul></div>
+            </div>
+        </div>
+        <center><button class="reset-btn" id="resetBtn" style="display:none;">🔄 Analyze Another Conversation</button></center>
+    </div>
+    <script>
+        let selectedFile = null;
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        const selectedFileDiv = document.getElementById('selectedFile');
+        const fileName = document.getElementById('fileName');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const loading = document.getElementById('loading');
+        const results = document.getElementById('results');
+        const errorMessage = document.getElementById('errorMessage');
+        const resetBtn = document.getElementById('resetBtn');
+
+        uploadZone.addEventListener('click', () => fileInput.click());
+        
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                selectedFile = e.target.files[0];
+                fileName.textContent = selectedFile.name;
+                selectedFileDiv.classList.add('show');
+                analyzeBtn.classList.add('show');
+            }
+        });
+        
+        uploadZone.addEventListener('dragover', (e) => { 
+            e.preventDefault(); 
+            uploadZone.classList.add('dragover'); 
+        });
+        
+        uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+        
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                selectedFile = e.dataTransfer.files[0];
+                fileInput.files = e.dataTransfer.files;
+                fileName.textContent = selectedFile.name;
+                selectedFileDiv.classList.add('show');
+                analyzeBtn.classList.add('show');
+            }
+        });
+        
+        analyzeBtn.addEventListener('click', analyzeConversation);
+        resetBtn.addEventListener('click', () => location.reload());
+
+        async function analyzeConversation() {
+            if (!selectedFile) return;
+            results.classList.remove('show');
+            errorMessage.classList.remove('show');
+            analyzeBtn.disabled = true;
+            loading.classList.add('show');
+            
+            try {
+                const formData = new FormData();
+                formData.append('audio_file', selectedFile);
+                
+                const response = await fetch('/analyze', { 
+                    method: 'POST', 
+                    body: formData 
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok && data.success) {
+                    displayResults(data);
+                } else {
+                    showError(data.error || 'Analysis failed');
+                }
+            } catch (error) {
+                showError('Network error: ' + error.message);
+            } finally {
+                loading.classList.remove('show');
+                analyzeBtn.disabled = false;
+            }
+        }
+
+        function displayResults(data) {
+            if (data.oci_mode === 'DEMO') {
+                document.getElementById('modeBadge').style.display = 'inline-block';
+            }
+
+            document.getElementById('transcriptText').textContent = data.transcript.text;
+            document.getElementById('wordCount').textContent = data.transcript.word_count;
+            document.getElementById('language').textContent = data.transcript.language;
+            document.getElementById('confidence').textContent = (data.transcript.confidence * 100).toFixed(0) + '%';
+            
+            const sentiment = data.sentiment.overall_sentiment;
+            const sentimentBadge = document.getElementById('sentimentBadge');
+            sentimentBadge.textContent = sentiment;
+            sentimentBadge.className = `sentiment-indicator sentiment-${sentiment}`;
+            
+            document.getElementById('emotionalTone').textContent = data.sentiment.emotional_tone;
+            
+            const scores = data.sentiment.sentiment_scores;
+            updateScoreBar('positiveScore', scores.positive);
+            updateScoreBar('neutralScore', scores.neutral);
+            updateScoreBar('negativeScore', scores.negative);
+            
+            const churnProb = data.churn_prediction.churn_probability;
+            const riskLevel = data.churn_prediction.risk_level;
+            
+            document.getElementById('churnPercentage').textContent = (churnProb * 100).toFixed(0) + '%';
+            const riskLevelDiv = document.getElementById('riskLevel');
+            riskLevelDiv.textContent = riskLevel + ' RISK';
+            riskLevelDiv.className = `risk-level risk-${riskLevel}`;
+            document.getElementById('urgencyLevel').textContent = data.churn_prediction.urgency;
+            
+            updateGauge(churnProb);
+            
+            const riskFactorsList = document.getElementById('riskFactorsList');
+            riskFactorsList.innerHTML = '';
+            (data.churn_prediction.risk_factors || []).forEach(factor => {
+                const li = document.createElement('li');
+                li.textContent = factor;
+                riskFactorsList.appendChild(li);
+            });
+            
+            if (data.churn_prediction.key_concerns && data.churn_prediction.key_concerns.length > 0) {
+                document.getElementById('concernsSection').style.display = 'block';
+                const concernsList = document.getElementById('concernsList');
+                concernsList.innerHTML = '';
+                data.churn_prediction.key_concerns.forEach(concern => {
+                    const li = document.createElement('li');
+                    li.textContent = concern;
+                    concernsList.appendChild(li);
+                });
+            }
+            
+            const recommendationsList = document.getElementById('recommendationsList');
+            recommendationsList.innerHTML = '';
+            (data.churn_prediction.recommendations || []).forEach(rec => {
+                const li = document.createElement('li');
+                li.innerHTML = `<div class="recommendation-item"><span class="recommendation-icon">✔</span><span>${rec}</span></div>`;
+                recommendationsList.appendChild(li);
+            });
+            
+            results.classList.add('show');
+            resetBtn.style.display = 'inline-block';
+        }
+
+        function updateScoreBar(id, value) {
+            const percentage = (value * 100).toFixed(0);
+            const scoreBar = document.getElementById(id);
+            scoreBar.style.height = percentage + '%';
+            scoreBar.textContent = percentage + '%';
+        }
+
+        function updateGauge(probability) {
+            const percentage = probability * 100;
+            const circumference = 2 * Math.PI * 80;
+            const dashArray = (percentage / 100) * circumference;
+            const gaugeFill = document.getElementById('gaugeFill');
+            gaugeFill.style.strokeDasharray = `${dashArray} ${circumference}`;
+            if (percentage >= 65) gaugeFill.style.stroke = '#dc3545';
+            else if (percentage >= 35) gaugeFill.style.stroke = '#ffc107';
+            else gaugeFill.style.stroke = '#28a745';
+        }
+
+        function showError(message) {
+            errorMessage.textContent = '❌ Error: ' + message;
+            errorMessage.classList.add('show');
+            resetBtn.style.display = 'inline-block';
+        }
+    </script>
+</body>
+</html>

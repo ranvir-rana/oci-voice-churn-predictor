@@ -1,0 +1,5 @@
+Flask
+oci
+SpeechRecognition
+pydub
+python-dotenv
